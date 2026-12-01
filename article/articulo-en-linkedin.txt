@@ -1,0 +1,105 @@
+The day Google DeepMind released CellGemma, I designed a virtual screen to solve a real problem in cancer therapy. The screen didn't work. Then the explanation I invented for why it didn't work turned out to be false too. Both failures taught me more about how these models behave than a working screen would have, so here is the whole thing.
+
+What CellGemma actually does, in plain terms
+
+CellGemma is an open foundation model that predicts how a human cell responds to a drug. You give it the current state of a cell and a treatment, and it answers.
+
+The important part, and the part that drives everything below, is the shape of that answer. It does not return "gene X goes up 1.4-fold." It returns a ranked list: these genes move up the most, these move down the most, in order. Think of it as a leaderboard of the genes most affected by the treatment, not a measurement of every gene.
+
+Three consequences follow from that design, and all three bit me.
+
+A gene can simply be absent from the answer. Absent is not the same as unchanged, but in a spreadsheet they look identical.
+
+The list has a length limit. The model pays roughly two tokens per gene, and generation stops at a token budget. So the leaderboard gets cut off, and genes that would have appeared at position 2,000 are invisible if you only paid for 500.
+
+The model is stochastic. Ask the same question twice and you get two different leaderboards. The official settings use sampling, not deterministic decoding.
+
+The biology I was trying to solve
+
+Antibody-drug conjugates, or ADCs, are one of the biggest success stories in oncology right now. Enhertu is the flagship example. The idea is a guided missile: an antibody finds a specific protein sitting on the surface of a tumor cell, latches onto it, gets pulled inside, and releases a chemotherapy payload in there rather than throughout the body.
+
+The protein it targets is HER2, made by the ERBB2 gene. And that is also the limitation. If a tumor doesn't display enough HER2 on its surface, the missile has nothing to lock onto. Those patients are called HER2-low or HER2-ultralow, and they are the current clinical frontier.
+
+So there is an obvious idea, called pharmacological priming: before giving the ADC, treat the tumor with some other drug that makes it display more HER2. Find the right sensitizer and you potentially convert a non-responder into a responder. Finding it by trial and error at the lab bench takes months, which is exactly the kind of search a predictive model should be able to narrow down.
+
+That was my screen: take a panel of approved drugs, ask CellGemma which ones raise ERBB2 in a tumor cell that barely expresses it, and rank them.
+
+Part 1: Four assumptions that didn't survive opening the repository
+
+Before any of the interesting failures, four design assumptions died on contact with the actual files.
+
+There is no breast cancer cell line. I had designed the screen around a triple-negative breast cancer line. The repository ships baseline cells for exactly two contexts: a lung adenocarcinoma line called A549, and a leukemia line called K562. That is it. And you cannot simply substitute your own cell line, because the model expects its input preprocessed exactly like its training data, and the decoder that converts its output back into expression values is specific to each dataset. Feeding it a profile from a public database produces numbers, not predictions. I moved the screen to A549, which happens to also barely express HER2.
+
+You cannot hand-write the cell state. It is tempting to describe a cell with a short list of twenty genes you care about. The real format wants the thousand most-expressed genes, in order, and the repository already ships that exact string for every cell. I tried rebuilding it myself and got zero exact matches out of twenty-five, because huge groups of genes share identical expression values and the cutoff at position one thousand lands in the middle of one of those groups. I used the repository's own string.
+
+The resistance axis I picked had nowhere to go. Part of my scoring rewarded drugs that shut down ABCG2, a pump that tumors use to spit the chemotherapy payload back out. Then I checked its baseline level in A549: essentially off. Asking a model to predict that an already-silent gene gets more silent is arithmetic, not biology. I switched to a related pump that is actually expressed.
+
+The safety control was impossible. HER2 is also present in healthy heart tissue, so a serious version of this screen would penalize drugs that raise it there. There is no healthy-tissue baseline in the repository and no decoder for normal cells. Inventing a synthetic heart-cell profile and running it through a cancer-trained decoder would have produced a column labeled "Safety" filled with confident fiction. I deleted the column.
+
+Part 2: The screen failed, cleanly
+
+I ran the question at the model's full output budget on three mechanistically different drugs, then across a panel of twenty-two approved compounds.
+
+ERBB2 was never named. Not once, in twenty-five generations, in either direction.
+
+The screen I came to run is not runnable. There is nothing to rank, because the target gene never enters the answer.
+
+Part 3: The hypothesis that lasted thirty minutes
+
+I then looked at which of my readout genes did show up, next to how strongly each one is expressed in an untreated A549 cell. The pattern looked clean: the strongly-expressed genes appeared, the weakly-expressed ones didn't, and ERBB2 is near the bottom.
+
+The hypothesis writes itself, and it is the one most people would reach for: the model's output is gated by baseline expression. A nearly-silent gene can't generate a big enough change to make the leaderboard. That would explain the failure completely, and it would also explain why the headline result in DeepMind's own launch post, waking up a surface protein called GPNMB, is such a hard case.
+
+Then I tested it, and it fell apart in about ten lines of code.
+
+Instead of reasoning from six hand-picked genes, I took every gene the model had emitted across all twenty-two drugs, about six thousand of them, and compared each one against its baseline level.
+
+More than a thousand of the genes the model named as going up are expressed at or below ERBB2's level. Eleven of them are expressed at exactly zero. And they are not scraping the bottom of the list: Trop-2, a surface protein that is itself the target of two major ADCs, is expressed fifteen times more weakly than ERBB2 in these cells, and the model ranked it one hundred fifty-eighth. Meanwhile a gene expressed ten times more strongly than ERBB2 never appeared at all.
+
+There is no expression gate. The only real threshold is in the downward direction, and it is pure arithmetic: a gene already at zero cannot go lower. In the upward direction, which is the one that matters for priming, ERBB2 had exactly the same shot as the thousand-plus weaker genes that did come out.
+
+So why is it absent? I don't know. And with a single generation per drug, I cannot tell the difference between "the model consistently predicts HER2 doesn't move here" and "it didn't come up in these particular draws." Those are very different conclusions and my data cannot separate them.
+
+Part 4: What this actually means for anyone using these models
+
+This is the part I would keep if I had to throw away the rest.
+
+A zero in your results table is not a measurement. It can mean the model predicted no change, or that the gene fell past the output's length limit, or that it just didn't surface in that sample. All three look like the same zero. If I had run the full screen without checking first, I would have produced a tidy table of twenty-two zeros, which reads exactly like "no drug affects HER2" and would have been wrong.
+
+The output budget is a detection horizon, and it is expensive in a very uneven way. Because you pay tokens per gene, seeing a gene that ranks thirty-third costs about a hundred tokens, while seeing one that ranks around two thousand costs eight thousand. That is a sixty-fold spread across genes in the same small panel, and the same gene costs different amounts for different drugs. At the budget most people will actually use, several genes in my panel are simply invisible.
+
+And the ranks themselves move between runs. One gene in my panel came out seventy-ninth in one generation and eighth in another, same drug, same prompt. So the cost estimate is a rough guide for choosing a budget, not a prediction.
+
+The practical takeaway: a fixed, small panel of favorite genes is the wrong instrument for this kind of model. Before building a screen around a gene, spend one generation checking whether the model ever mentions it at full budget.
+
+Part 5: What the model does encode
+
+The fair question after all that is whether the model knows anything useful at all. So I asked something that doesn't depend on any single gene: do drugs that work by the same mechanism produce similar answers?
+
+I compared the full gene lists between all twenty-two drugs, and tested the result against chance by shuffling the mechanism labels fifty thousand times.
+
+One methodological point mattered a lot here. Comparing a four-hundred-gene list against a thousand-gene list is not a fair comparison, because the similarity measure is capped by the size difference. Restricting to the fourteen drugs whose lists were the same length roughly doubled the apparent effect and turned a non-significant result into a significant one. The length mismatch had been diluting the signal, not creating it.
+
+The answer: yes, partially. Two groups cluster, and they cluster strongly. The HDAC inhibitors find each other, and the two MEK inhibitors find each other, each as mutual nearest neighbours, well above chance.
+
+But four things stop me from calling this a mechanism classifier.
+
+It rests entirely on those two groups. Remove either one and the result stops being significant.
+
+The single most similar pair in the entire comparison is mechanistically meaningless: a kinase inhibitor and a cholesterol drug, more similar to each other than either correct pair.
+
+It is not just chemistry in disguise, which cuts both ways. The drug's chemical structure is part of the prompt, so I checked whether similar molecules simply produce similar answers. They don't, and the correlation is essentially zero. But that also means the two statins in my panel, which are nearly identical molecules doing the identical thing, produced unrelated answers.
+
+And the negative controls I had declared in advance did not behave. I had picked two drugs that should do nothing interesting here. They did not pair with each other.
+
+So: the model encodes some real mechanistic structure, visible for the drug classes with the most dramatic effects on gene expression. It is not a tool for assigning mechanism to an unknown compound. And all of this is a single generation per drug at a single dose, which means I have no measurement of how much of it is just sampling noise.
+
+What I would do next
+
+The cheapest and most valuable experiment left is not a bigger screen. It is running the same drugs three to five times each, to find out how much two answers to the identical question differ. That number is the baseline against which every similarity above should be judged, and I don't have it. Everything in this article is one draw.
+
+The notebook, the raw model outputs, the drug panel, and three scripts that re-verify every constraint and reproduce every statistic in thirteen seconds on a laptop CPU are open here:
+
+https://github.com/matiasmolinas/cellgemma-adc-priming-screen
+
+If you work on targeted therapies and want to pressure-test this kind of pipeline against your own data, or you have GPU time and want to run the replicate experiment, I would genuinely like to hear from you.
