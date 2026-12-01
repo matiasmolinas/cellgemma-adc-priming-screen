@@ -8,6 +8,24 @@ Cribado virtual con [CellGemma](https://huggingface.co/google/cellgemma-e4b) (Go
 
 ---
 
+## Verificá los números vos mismo (sin GPU, ~13 s)
+
+Cada número del artículo sale de uno de estos tres scripts. Son deterministas: dan lo mismo en cada corrida, hasta el cuarto decimal.
+
+```bash
+git clone https://github.com/matiasmolinas/cellgemma-adc-priming-screen && cd cellgemma-adc-priming-screen
+
+python3 scripts/verify_repo_facts.py    # 24/24 restricciones del repo del modelo  (5 s, baja 65 MB la 1a vez)
+python3 scripts/analyze_signatures.py   # tests de permutacion de MoA + Jaccard controlado por longitud  (2 s)
+uv run --no-project --with rdkit python3 scripts/chemical_control.py   # Tanimoto vs Jaccard transcripcional  (5 s)
+```
+
+El tercero necesita `rdkit`; si ya lo tenés instalado, `python3 scripts/chemical_control.py` alcanza.
+
+**Lo que no se puede verificar desde el repo:** los tiempos de corrida y los rangos de las generaciones de 8192 tokens salen del log de la sesión de Colab, y el notebook no trae outputs guardados. Está detallado en la tabla de trazabilidad de abajo.
+
+---
+
 ## Trazabilidad
 
 | Tipo de número | Dónde se verifica |
