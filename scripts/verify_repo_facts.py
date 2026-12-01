@@ -4,7 +4,7 @@ que condicionan el diseño del cribado.
 
     python3 scripts/verify_repo_facts.py
 
-Baja ~65 MB de metadata (controls_sample.json + configs). Los pesos (15.5 GB) no se tocan.
+Baja ~65 MB de metadata (controls_sample.json + configs). Los pesos (14.4 GB) no se tocan.
 Salida: PASS/FAIL por cada afirmación del README y del artículo.
 """
 from __future__ import annotations
@@ -104,22 +104,34 @@ def main() -> int:
     for ds in ("tahoe", "k562"):
         v = controls[ds]
         genes = [g.upper() for g in v["genes"]]
-        exact = adjacent_ties = 0
+        idx = {g: i for i, g in enumerate(genes)}
+        exact = monotone = 0
+        pos_diff = []      # cuantas posiciones difieren
+        shift_max = []     # desplazamiento maximo de un gen
+        set_diff = []      # cuantos genes difieren de MEMBRESIA
         for c in v["cells"][:25]:
-            rec, ref = top_genes(c["expression"], genes), c["prompt_sentence"].strip()
+            expr = c["expression"]
+            rec, ref = top_genes(expr, genes), c["prompt_sentence"].strip()
             if rec == ref:
                 exact += 1
-                continue
             a, b = rec.split(), ref.split()
-            idx = {g: i for i, g in enumerate(c["expression"] and genes)}
-            # toda diferencia debe ser entre genes de expresion identica (empate)
-            if len(a) == len(b) and all(
-                    c["expression"][idx[x]] == c["expression"][idx[y]]
-                    for x, y in zip(a, b) if x != y):
-                adjacent_ties += 1
-        print(f"  {ds}: {exact}/25 exactos, {adjacent_ties}/25 difieren solo por empates")
-        check(exact + adjacent_ties == 25,
-              f"{ds}: toda diferencia vs prompt_sentence es desempate, no ranking")
+            # (a) el prompt_sentence del repo esta ordenado por valor no-creciente
+            vals = [expr[idx[g]] for g in b if g in idx]
+            if all(x >= y for x, y in zip(vals, vals[1:])):
+                monotone += 1
+            # (b) cuanto difieren realmente: posiciones, desplazamiento y membresia
+            pos_diff.append(sum(1 for x, y in zip(a, b) if x != y))
+            pa = {g: i for i, g in enumerate(a)}
+            shift_max.append(max((abs(pa[g] - i) for i, g in enumerate(b) if g in pa),
+                                 default=0))
+            set_diff.append(len(set(b) - set(a)))
+        print(f"  {ds}: {exact}/25 reconstrucciones identicas al prompt_sentence")
+        print(f"      posiciones que difieren : {min(pos_diff)}-{max(pos_diff)} de 1000")
+        print(f"      desplazamiento maximo   : {max(shift_max)} lugares")
+        print(f"      genes que difieren de MEMBRESIA del top-1000: {min(set_diff)}-{max(set_diff)}")
+        check(monotone == 25,
+              f"{ds}: el prompt_sentence esta ordenado por valor no-creciente "
+              f"(mismo orden por valor; la membresia del top-1000 es ambigua por empates)")
     check(all("prompt_sentence" in c for c in controls["tahoe"]["cells"]),
           "cada celula trae su prompt_sentence -> no hace falta escribir la cell sentence a mano")
     n = len(controls["tahoe"]["cells"][0]["prompt_sentence"].split())
@@ -140,6 +152,10 @@ def main() -> int:
         col = [c["expression"][idx[g]] for c in v["cells"]]
         stats[g] = mean(col)
         print(f"  {g:9s} media={mean(col):.3f}  frac>0={mean([x > 0 for x in col]):.2f}")
+    for g in ("ERBB2", "ABCG2", "ABCC1"):
+        if g not in stats:
+            check(False, f"{g} ausente de la lista de genes: no se puede evaluar el panel")
+            return 1
     check(stats["ERBB2"] < 0.10,
           f"A549 es HER2-ultrabajo: ERBB2 basal = {stats['ERBB2']:.3f}")
     check(stats["ABCG2"] < 0.05,

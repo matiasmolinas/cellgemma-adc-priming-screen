@@ -1,31 +1,41 @@
 # CellGemma ADC Priming Screen
 
-Cribado virtual con [CellGemma](https://huggingface.co/google/cellgemma-e4b) (Google DeepMind, Apache 2.0) para priorizar fármacos aprobados por la FDA que podrían sensibilizar tumores **HER2-ultrabajo** a ADCs anti-HER2 (T-DXd / *Enhertu*).
+Cribado virtual con [CellGemma](https://huggingface.co/google/cellgemma-e4b) (Google DeepMind, Apache 2.0) para intentar priorizar fármacos que sensibilicen tumores **HER2-ultrabajo** a ADCs anti-HER2 (T-DXd / *Enhertu*).
 
-> **Solo investigación.** Generación de hipótesis in-silico. CellGemma no es para diagnóstico ni decisión clínica. Toda predicción requiere validación en laboratorio húmedo.
+**Resultado corto: el cribado no se puede correr sobre `ERBB2` en A549, y la primera explicación de por qué resultó ser falsa.** Lo que queda es un método para saber de antemano si un gen es siquiera medible con este modelo, y un análisis de firmas completas que detecta dos clases mecanísticas.
+
+> **Solo investigación.** Generación de hipótesis in-silico. CellGemma no es para diagnóstico ni decisión clínica.
 
 ---
+
+## Trazabilidad
+
+| Tipo de número | Dónde se verifica |
+|---|---|
+| Hechos del repo del modelo (basales, decoders, tamaños, config) | `scripts/verify_repo_facts.py` — **24/24**, sin GPU |
+| Análisis de firmas (similitudes, p-valores, controles) | `scripts/analyze_signatures.py` — desde `data/signatures.json` |
+| Control de similitud química (Tanimoto) | `scripts/chemical_control.py` (requiere `rdkit`) |
+| Tiempos de corrida (210 s/generación, 66 min) | Log de la sesión de Colab. **No reproducibles desde el repo** |
+| Rangos de genes en las generaciones de 8192 tokens | Log de la sesión. **No reproducibles desde el repo** |
+
+El notebook de este repo **no trae outputs guardados**: se construyó localmente y se ejecutó en una copia de Colab. Si necesitás evidencia verificable, usá los dos scripts y `data/signatures.json`.
 
 ## Qué hay acá
 
 ```
-notebooks/CellGemma_ADC_Priming_Screen.ipynb   el cribado completo (Colab, GPU)
-scripts/verify_repo_facts.py                    verifica las restricciones del repo (sin GPU)
-data/drug_library.json                          22 fármacos, SMILES de PubChem + CID
-article/articulo-es.md                          el artículo
-results/                                        salidas del notebook
+notebooks/CellGemma_ADC_Priming_Screen.ipynb   el pipeline completo (Colab, GPU)
+scripts/verify_repo_facts.py                   verifica las restricciones del modelo (sin GPU)
+scripts/analyze_signatures.py                  reproduce el análisis de firmas (sin GPU)
+scripts/chemical_control.py                     control de similitud química (Tanimoto, requiere rdkit)
+data/signatures.json                           las 22 firmas crudas de la corrida
+data/drug_library.json                         22 fármacos, SMILES de PubChem + CID
+article/articulo-es.md                         el artículo
 ```
-
-## Arranque rápido
-
-1. Abrí `notebooks/CellGemma_ADC_Priming_Screen.ipynb` en Google Colab.
-2. Runtime → **A100** o **L4** (ver tabla de GPU abajo).
-3. Ejecutá todas las celdas. La prueba de humo (celda 5.3) falla ruidosamente si el formato de prompt está mal.
-
-Para verificar los hechos del repo sin GPU ni descargar los pesos:
 
 ```bash
 python3 scripts/verify_repo_facts.py     # ~65 MB de metadata, sin pesos
+python3 scripts/analyze_signatures.py    # solo lee data/signatures.json
+uv run --no-project --with rdkit python scripts/chemical_control.py
 ```
 
 ---
@@ -36,34 +46,18 @@ Cuatro restricciones del repo real obligan a rediseñar el experimento "obvio":
 
 | Supuesto habitual | Realidad | Decisión |
 |---|---|---|
-| Basal `MDA-MB-231` (mama) | `controls_sample.json` trae **solo A549 y K562**. Ninguna línea de mama | Correr en **A549** (NSCLC, `ERBB2`=0.031), que está *en distribución* para el decoder `tahoe` |
-| *Cell sentence* escrita a mano | Se exigen los **top-1000** genes; el repo ya trae el `prompt_sentence` exacto | Usar `prompt_sentence` verbatim para `Source:` |
-| Medir represión de `ABCG2` | En A549 `ABCG2`≈0.018 → **sin rango dinámico** | Eje de eflujo = **`ABCC1`/MRP1** (0.298). `ABCG2` solo como secundario |
-| Control de cardiotoxicidad | No hay basal de tejido normal ni decoder cardíaco | Eliminado. Reemplazado por **dosis-respuesta** + **especificidad de contexto** |
+| Basal `MDA-MB-231` (mama) | `controls_sample.json` trae **solo A549 y K562** | Correr en **A549** (NSCLC, `ERBB2`=0.031) con el decoder `tahoe` |
+| *Cell sentence* escrita a mano | Se exigen los **top-1000** genes; el repo ya trae el `prompt_sentence` | Usar `prompt_sentence` verbatim para `Source:` |
+| Medir represión de `ABCG2` | En A549 `ABCG2`≈0.018 → sin recorrido **hacia abajo** | Eje de eflujo = **`ABCC1`/MRP1** (0.298). Ojo: `ABCG2` sí puede subir |
+| Control de cardiotoxicidad | No hay basal de tejido normal ni decoder cardíaco | Eliminado |
 
-Y dos propiedades del modelo que cambian el readout:
+Sobre la reconstrucción del `prompt_sentence`: el orden **por valor** coincide, pero los bloques de empate son grandes. Difieren 887–963 de las 1.000 posiciones, con desplazamientos de hasta 178 lugares, y entre 3 y 59 genes difieren de **membresía** del top-1.000 porque el corte cae dentro de un bloque de empate. Por eso se usa el `prompt_sentence` del repo y no una reconstrucción.
 
-- **Es estocástico** (`do_sample=True, temperature=0.7`). Una generación por fármaco no es un resultado. Medimos **frecuencia de llamada** sobre `N_CELLS × N_REPLICATES` muestras.
-- **El decoder solo asigna delta a los genes que el modelo nombra.** Si `ERBB2` no aparece en la salida, su LFC es exactamente el del *mean shift* global, que es **idéntico para todos los fármacos**. La señal confiable es **ordinal**, no métrica.
+### Panel de fármacos
 
-### Lectura
+22 fármacos, 14 clases. **Veintiuno con aprobación de la FDA; Entinostat es experimental** (fase III), y **Panobinostat fue retirado del mercado estadounidense en 2021**. Todos los SMILES vienen de PubChem con CID verificable.
 
-```
-call_GEN = frac(muestras con +GEN) − frac(muestras con −GEN)        ∈ [−1, 1]
-
-APS = 1.0·z(call_ERBB2) − 0.6·z(call_ABCC1) − 0.4·z(call_MKI67) + 0.4·z(call_TOP1)
-```
-
-Los pesos son un **prior explícito, no un hecho**. El notebook reporta cada componente por separado.
-
-### Controles
-
-| Control | Qué prueba |
-|---|---|
-| Metformina, dexametasona en el panel | Controles negativos mecanísticos. Si quedan arriba, el score mide ruido |
-| Dosis-respuesta (0.01→10 µM) | Coherencia farmacológica. Una respuesta plana es alarma |
-| Mismo fármaco en K562 | Dependencia de contexto (cualitativo: es comparación entre datasets) |
-| Brazo CRISPR en K562 | Consistencia mecanística. **No valida** el brazo químico |
+Nueve de las 14 clases tienen **un solo miembro**, así que en cualquier estadístico de "vecino más cercano en la misma clase" el máximo alcanzable es **13 de 22**, no 22.
 
 ---
 
@@ -71,61 +65,61 @@ Los pesos son un **prior explícito, no un hecho**. El notebook reporta cada com
 
 | Qué | Valor |
 |---|---|
-| Carga del modelo | 1 min (14.4 GB, bf16, sin cuantizar) |
+| Carga del modelo | 1 min (14.4 GB, bf16) |
 | Generación @ `max_new_tokens=2048` | **210 s** |
-| Genes emitidos @ 2048 | 512 up + 512 down (**cortado por el tope**, ~2 tokens/gen) |
-| Velocidad de decodificación | ~12 tok/s |
+| Velocidad de decodificación | **9.8 tok/s** |
+| Cribado de 22 firmas (1 por fármaco) | 3.981 s (66 min) |
 | Entorno | `transformers` 5.25.0, `torch` 2.14.1+cu130, Python 3.13 |
 
-**La salida alterna up/down en orden de rango:**
+**El cribado con réplicas no entra en una sesión de Colab.** 22 fármacos × 3 células × 4 réplicas = 264 generaciones = **15,4 h a 2048 tokens** y **~61 h a 8192**. Por eso todo lo reportado es **n=1 por fármaco**: está diagnosticado en el notebook y no se pudo evitar.
+
+### Forma de la salida
+
+Arranca alternando `+/-` por rango a ~2 tokens por gen, pero **la alternancia no se mantiene** y el tope es de **tokens totales**, no de 512 por dirección:
+
+- **14 fármacos** llegaron al tope (1.024 genes emitidos); 13 con reparto 512/512 y **Decitabina con 575/447**.
+- **8 terminaron antes**, con sesgo de signo fuerte: Dexametasona 306/121, Simvastatina 313/149, Gefitinib 353/183, Lapatinib 377/186, Lovastatina 406/277, Metformina 448/274, Romidepsina 523/324, Everolimus 537/343.
+
+Además **las 22 firmas traen genes repetidos** (Erlotinib: 1.024 crudos → 845 únicos, 179 repeticiones) y en 3 de 22 un gen aparece arriba **y** abajo. Contar la longitud de una firma sin deduplicar mide repetición, no magnitud de efecto.
+
+---
+
+## El resultado negativo: `ERBB2` no aparece
+
+En **25 generaciones** (3 fármacos a 8192 tokens + 22 firmas a 2048), `ERBB2` **no fue nombrado ni una vez**, ni arriba ni abajo. El cribado de priming anti-HER2 sobre A549 no es ejecutable.
+
+### La hipótesis obvia, y por qué es falsa
+
+Al ver que los genes de basal alto aparecen y `ERBB2` (0.031) no, la hipótesis natural es que la salida está **gateada por expresión basal**. Los datos la refutan:
 
 ```
-+HSPA5 -SMAD3 +SAT1 -MDM2 +HSP90B1 -CA12 +H3-3B -PTPRJ +HSP90AA1 -GRB10 +H1-0 -FNDC3B ...
+genes únicos emitidos en las 22 firmas:   UP = 3.745    DOWN = 2.549
+
+UP    con basal <= 0.031 (nivel de ERBB2):  1.036 de 3.745  (27,7 %)
+      de esos, con basal exactamente 0:        11
+DOWN  con basal <= 0.031:                     126 de 2.549  ( 4,9 %)
+      de esos, con basal exactamente 0:          0
+
+mediana de basal de los genes emitidos:   UP = 0.073    DOWN = 0.201
 ```
 
-Truncar en N tokens conserva exactamente el **top-N/2 de cada dirección**: es un corte limpio, no un sesgo de signo. Pero el modelo **no termina solo** dentro de 2048 tokens, así que el presupuesto de tokens define cuán abajo del ranking se puede mirar.
+**No hay umbral en UP.** `TACSTD2` (basal 0.002) aparece en el rango 158 de Everolimus y `ABCG2` (0.018) en el 361 de Tazemetostat — ambos con basal menor que `ERBB2` y en rangos altos. Mientras tanto `ABCC1` (0.298, diez veces más alto) no aparece en ninguna firma.
 
-Consecuencia práctica: el cribado completo con los valores por defecto (22 fármacos × 3 células × 4 réplicas) son **horas**, no decenas de minutos. Usá el diseño en dos etapas — sonda de longitud (celda 5.4) primero, cribado después.
+Lo único que sobrevive es una asimetría chica: **hay un piso físico en DOWN** (ningún gen por debajo de 0.0016 baja nunca, lo cual es aritmética). Para `ERBB2`, que importa en la dirección UP, no explica nada.
 
-### Advertencia sobre genes silenciados
+**Por qué no aparece: no se sabe.** Con n=1 por fármaco no se distingue "el modelo predice consistentemente que no se mueve" de "no salió en estas 25 muestras".
 
-CellGemma emite un **ranking de residuos**. Un gen casi apagado en el basal tiene que superar en magnitud de residuo a cientos de genes que sí se mueven. En A549: `ERBB2` = 0.031, `GPNMB` = 0.001, `TACSTD2` = 0.002.
+### La lección que sí se sostiene
 
-**Resultado medido con el presupuesto completo de 8192 tokens** (celda 5.4, 1 generación por fármaco):
+**Un cero en la columna de un gen no es una medición.** Puede ser que el modelo prediga que no se mueve, que el gen no haya entrado en el presupuesto de tokens, o que no haya salido en esa muestra. En el CSV los tres se ven idénticos.
 
-```
-[('Panobinostat', 2048, 2048, -1, -1),
- ('Vorinostat',   2048, 2048, -1, -1),
- ('Trametinib',   2048, 2048, -1, -1)]
-     (farmaco, n_up, n_down, rango_ERBB2_up, rango_ERBB2_down)   -1 = no nombrado
-```
+---
 
-Los tres emitieron 2048 genes por dirección (otra vez al tope) y **ninguno nombró `ERBB2`**. Pero sí nombraron los genes con basal más alto, y de forma biológicamente coherente:
+## El presupuesto de tokens es un horizonte de detección
 
-```
-Panobinostat : sube MKI67    | baja CCND1, EGFR
-Vorinostat   : (nada)        | baja CCND1, EGFR
-Trametinib   : sube ABCC1    | baja TOP1, CCND1, EGFR
-```
+Como la salida es una lista ordenada con tope, un gen que existe en la predicción puede quedar fuera por presupuesto. Costo ≈ **4 × (rango + 1)**:
 
-| Gen | Basal A549 | ¿Entra en el ranking? |
-|---|---|---|
-| `EGFR` | 0.895 | sí (los 3) |
-| `TOP1` | 0.475 | sí |
-| `ABCC1` | 0.298 | sí |
-| `MKI67` | 0.247 | sí |
-| `CCND1` | 0.147 | sí (los 3) |
-| **`ERBB2`** | **0.031** | **no (ninguno)** |
-
-**La salida está gateada por expresión basal.** Hay un umbral por debajo del cual un gen no entra en la lista de residuos, por potente que sea la perturbación.
-
-> **El modo de falla silencioso:** un cribado corrido sin este chequeo devuelve `call_ERBB2 = 0.00` para todo el panel. Ese CSV se ve **idéntico** a "ningún fármaco afecta a HER2" (conclusión biológica) cuando en realidad significa "el gen nunca entró en la salida" (artefacto del formato). **Corré siempre la celda 5.4 antes del cribado.**
-
-### El costo de detección por gen
-
-El presupuesto necesario para *ver* un gen es ≈ **4 × su rango** (salida alternada, ~2 tokens/gen). Medido sobre las listas de 8192 tokens:
-
-| Gen (fármaco) | Rango | Tokens necesarios |
+| Gen (fármaco) | Rango (0-based) | Tokens necesarios |
 |---|---|---|
 | `TOP1` (Trametinib) | 33 | **136** |
 | `MKI67` (Panobinostat) | 79 | 320 |
@@ -134,29 +128,29 @@ El presupuesto necesario para *ver* un gen es ≈ **4 × su rango** (salida alte
 | `ABCC1` (Trametinib) | 1.770 | **7.084** |
 | `CCND1` (Vorinostat) | 2.042 | 8.172 |
 
-**50× de diferencia entre genes del mismo panel**, y el rango depende del fármaco, no solo del gen. Por eso un panel fijo de genes no es el instrumento adecuado para este modelo: reformular el cribado hacia `ABCC1` a 2048 tokens habría dado ceros igual.
+**60× de diferencia** entre genes del mismo panel, y el mismo gen cambia según el fármaco. A 2048 tokens `ABCC1` es invisible.
 
-## Resultado: ¿codifica CellGemma mecanismo de acción?
+> **Pero los rangos no son estables entre generaciones.** `MKI67` en Panobinostat cae en el rango 79 a 8192 tokens y en el **rango 8** en su firma de 2048 — mismo fármaco, mismo prompt. La tabla sirve para elegir presupuesto, no para predecir el rango de un gen.
 
-Lo que el modelo sí hace de forma confiable es emitir ~505 genes up y ~503 down en cada generación. Comparando **firmas completas** (Jaccard promedio de los conjuntos up y down) — 22 fármacos, 1 firma cada uno, 2048 tokens, **3.981 s (66 min) en L4**:
+---
+
+## ¿Codifica CellGemma mecanismo de acción?
+
+Comparando **firmas completas** (Jaccard promedio de los conjuntos up y down). Jaccard entre conjuntos de tamaño muy distinto está acotado por el cociente de tamaños, así que el análisis principal usa solo las **14 firmas comparables** (todas al tope):
 
 ```
-similitud intra-clase : 0.1774  (n=14 pares)
-similitud entre-clases: 0.1414  (n=217 pares)
-razon intra/entre     : 1.25x
+PANEL COMPLETO (22, longitudes 427-1024, no comparables)
+   intra 0.1774 (n=14)  entre 0.1414 (n=217)  razon 1.25x
+   vecino misma clase: 5 de 13 posibles   p=0.018
+   delta intra-entre : +0.0360            p=0.104    no significativo
 
-vecino mas cercano en la misma clase: obs=5   nulo=1.33   p=0.018
-delta similitud intra-entre        : obs=+0.0360  nulo=+0.0001  p=0.104
-      (50.000 permutaciones de las etiquetas de clase)
+SOLO LAS 14 COMPARABLES  <- analisis principal
+   intra 0.2141 (n=8)   entre 0.1278 (n=83)   razon 1.68x
+   vecino misma clase: 5 de 8 posibles    p=0.014
+   delta intra-entre : +0.0863            p=0.007    significativo
 ```
 
-Reproducible sin GPU desde los datos crudos:
-
-```bash
-python3 scripts/analyze_signatures.py     # usa data/signatures.json
-```
-
-**Hay estructura de MoA, significativa pero débil.** Los 5 aciertos:
+La heterogeneidad de longitud **diluía** la señal. Los cinco aciertos:
 
 ```
 Belinostat   <-> Panobinostat   HDACi (reciproco)
@@ -164,17 +158,16 @@ Entinostat    -> Vorinostat     HDACi
 Selumetinib  <-> Trametinib     MEK   (reciproco)
 ```
 
-Toda la señal viene de los HDACi y del par MEK: las dos clases con programas transcripcionales más distintivos.
+### Las cuatro cautelas, medidas
 
-Cautelas, medidas:
+- **No es robusto a sacar una clase.** Sin HDACi, p pasa de 0,014 a **0,130**. Sin el par MEK, a **0,156**. Toda la evidencia son dos núcleos.
+- **El par más similar del panel es espurio.** `Lapatinib–Lovastatina` (0,489) supera a los dos correctos, y ambos están en el grupo de firma corta, donde la similitud de fondo está inflada (0,209 entre clases distintas, contra 0,128 entre las comparables).
+- **No es similitud química.** ρ(Tanimoto, similitud de firma) = +0,075 (p = 0,13) sobre los 231 pares. Los tres pares químicamente más parecidos —**Lovastatina/Simvastatina con Tanimoto 0,742**, Azacitidina/Decitabina 0,617, Erlotinib/Gefitinib 0,408— dan firmas de 0,186, 0,172 y 0,183. Dos estatinas casi idénticas y de la misma clase **no** se agrupan.
+- **El control negativo preespecificado falló.** Metformina y dexametasona se declararon de antemano como controles. Ese par no se agrupa: similitud 0,161, puesto 73 de 231.
 
-- **Las dos estatinas no se emparejan entre sí** (`Lovastatin → Lapatinib`, `Simvastatin → Dexamethasone`). Mismo mecanismo, firmas distintas.
-- **Lovastatina es un hub**: 5 fármacos sin relación la tienen como vecino más cercano, lo que infla la similitud de fondo.
-- **Confound descartado:** las firmas varían de 425 a 1.009 genes, pero `rho(tamaño, in-degree) = +0.011` y `rho(tamaño, similitud media) = -0.263` — la centralidad no se explica por el tamaño.
-- **Observación extra:** la longitud de salida se ordena por potencia esperada. Más largas: Selumetinib 1.009, Trametinib 1.008, Vorinostat 1.004 (MEK y HDACi). Más cortas: Dexametasona 425, Simvastatina 452, Gefitinib 527. Contar tokens puede ser la lectura más barata de cuánto efecto predice el modelo.
-- **El control negativo funciona**: `Metformin ↔ Fulvestrant` es recíproco — los dos fármacos sin diana efectiva en A549 (`ESR1` basal 0.001) se agrupan entre sí.
+**Conclusión:** evidencia sugerente de que el modelo codifica algo de mecanismo a nivel de firma. **No es un clasificador de mecanismo de acción.** Y es n=1: sin réplicas no hay piso de ruido contra el cual comparar el 1,68×.
 
-Conclusión: sirve para agrupar lo muy distintivo y descartar lo inerte. **No es un clasificador de mecanismo de acción.**
+---
 
 ## Requisitos
 
@@ -183,42 +176,26 @@ Conclusión: sirve para agrupar lo muy distintivo y descartar lo inerte. **No es
 | GPU | VRAM | Modo | Viable |
 |---|---|---|---|
 | A100 | 40–80 GB | bf16 | sí, recomendado |
-| L4 | 24 GB | bf16 | sí |
-| T4 | 16 GB | 4-bit NF4 | arranca, pero lento |
+| L4 | 24 GB | bf16 | sí (es donde se corrió esto) |
+| T4 | 16 GB | 4-bit NF4 | arranca, pero muy lento |
 | CPU / Apple Silicon | — | — | no para los pesos bf16 (14.4 GB) |
-
-El notebook detecta la GPU y elige bf16 o 4-bit NF4 solo.
 
 ### Nota sobre AI Studio
 
-La app [CellGemma Studio](https://aistudio.google.com/apps/bundled/cellgemma-studio) **no usa una API de Gemini**: baja un build ONNX q4f16 (`Gemmaverse/cg-onnx`, ~4.74 GB, 13 decoders, vocab 282.240) y corre **en el navegador** sobre WebGPU. Su propio diálogo de setup lo confirma: *"Pre-quantized 4-bit WebGPU ONNX"*.
+La app [CellGemma Studio](https://aistudio.google.com/apps/bundled/cellgemma-studio) **no usa una API de Gemini**: baja un build ONNX q4f16 (`Gemmaverse/cg-onnx`, ~4.74 GB, 13 decoders, vocab 282.240) y corre en el navegador sobre WebGPU. Su UI declara `Input: 100 genes (~550 tok)` y `Predict: 256 tokens`, frente a los **1000 genes / 8192 tokens** de la model card: **no es la configuración evaluada en los benchmarks**. En una Mac M4 de 16 GB la carga falló (`Status: Error`, caché en 2.06 de 4.8 GB) con otra carga en paralelo.
 
-Dos limitaciones medidas:
+### Decoders
 
-- Su UI declara `Input: 100 genes (~550 tok)` y `Predict: 256 tokens`, frente a los **1000 genes / 8192 tokens** de la model card. **No es la configuración evaluada en los benchmarks.**
-- En una Mac M4 de 16 GB de RAM unificada **la carga falla** (`Status: Error` con la caché OPFS en 2.06 de 4.8 GB), al menos con otra carga de trabajo en paralelo. La vía del navegador no es confiable en equipos de 16 GB.
-
-Sirve para explorar una perturbación suelta en una máquina con RAM holgada. Para reportar números, usá el notebook.
+El repo trae 13: **moléculas pequeñas** `tahoe`, `l1000`, `emeraldbay`, `sciplex` · **CRISPR** `k562`, `hepg2`, `jurkat`, `rpe1`, `vcc`, `norman` · **citoquinas/clínico** `parse`, `dong`, `tisch`. La model card los documenta a todos (`nadig/replogle` agrupa hepg2+jurkat+k562+rpe1). Pero `controls_sample.json` solo trae células control para **`tahoe` (A549)** y **`k562`**.
 
 ---
 
-## Decoders disponibles
+## Qué falta
 
-El repo trae más decoders de los que menciona el blog de lanzamiento:
-
-- **Moléculas pequeñas:** `tahoe`, `l1000`, `emeraldbay`, `sciplex`
-- **CRISPR:** `k562`, `hepg2`, `jurkat`, `rpe1`, `vcc`, `norman`
-- **Citoquinas / clínico:** `parse`, `dong`, `tisch`
-
-Pero `controls_sample.json` solo trae células control para **`tahoe` (A549)** y **`k562`**. Para los demás hay que traer controles propios con la normalización correspondiente.
-
----
-
-## Adaptarlo a otro antígeno
-
-Cambiá la lista `READOUT` (celda 5.2) y los pesos `W` (celda 7.1). Candidatos naturales: `TACSTD2` (Trop-2, sacituzumab govitecan), `CLDN18`, `GPNMB`, `NECTIN4`. Verificá primero el **basal** del antígeno en A549 con el script de verificación: si está en el piso, como `ABCG2`, no vas a tener rango dinámico en esa dirección.
+1. **3–5 réplicas por fármaco.** Es el experimento que falta y el más barato: da el Jaccard intra-fármaco, que es el piso de ruido ausente.
+2. **Dosis-respuesta** sobre los dos pares que agrupan. Todo se corrió a 1 µM para fármacos cuyos rangos difieren en órdenes de magnitud.
+3. **Guardar outputs y provenance** en el notebook (semilla, `cell_idx`, `max_new_tokens`, revisión del modelo).
 
 ## Licencia
 
-Código de este repo: MIT. CellGemma: Apache 2.0 (Google DeepMind).
-Estructuras de los fármacos: PubChem (dominio público), con CID por compuesto.
+Código de este repo: MIT. CellGemma: Apache 2.0 (Google DeepMind). Estructuras: PubChem (dominio público), con CID por compuesto.
