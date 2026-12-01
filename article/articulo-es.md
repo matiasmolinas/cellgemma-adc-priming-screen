@@ -194,7 +194,7 @@ Dos detalles más que importan para cualquiera que parsee estas salidas: las lis
 
 ### 4.3 El test decisivo: `ERBB2` no aparece
 
-Antes de gastar horas en un cribado, corrí la pregunta que lo condiciona todo: con el presupuesto **completo** de 8192 tokens de la model card, ¿aparece `ERBB2` en la salida? Tres fármacos mecanísticamente distintos, una generación cada uno, ~14 min por fármaco en L4:
+Antes de gastar horas en un cribado, corrí la pregunta que lo condiciona todo: con el presupuesto **completo** de 8192 tokens de la model card, ¿aparece `ERBB2` en la salida? Tres fármacos mecanísticamente distintos, una generación cada uno, **889 s (14,8 min) por fármaco** en L4:
 
 ```
 [('Panobinostat', 2048, 2048, -1, -1),
