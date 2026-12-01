@@ -1,0 +1,178 @@
+[
+  {
+    "drug": "Vorinostat",
+    "mechanism_class": "HDAC inhibitor (epigenetic)",
+    "smiles": "C1=CC=C(C=C1)NC(=O)CCCCCCC(=O)NO",
+    "cid": 5311,
+    "formula": "C14H20N2O3",
+    "mw": "264.32"
+  },
+  {
+    "drug": "Panobinostat",
+    "mechanism_class": "HDAC inhibitor (epigenetic)",
+    "smiles": "CC1=C(C2=CC=CC=C2N1)CCNCC3=CC=C(C=C3)/C=C/C(=O)NO",
+    "cid": 6918837,
+    "formula": "C21H23N3O2",
+    "mw": "349.4"
+  },
+  {
+    "drug": "Romidepsin",
+    "mechanism_class": "HDAC inhibitor (epigenetic)",
+    "smiles": "C/C=C\\1/C(=O)N[C@H](C(=O)O[C@H]\\2CC(=O)N[C@@H](C(=O)N[C@H](CSSCC/C=C2)C(=O)N1)C(C)C)C(C)C",
+    "cid": 5352062,
+    "formula": "C24H36N4O6S2",
+    "mw": "540.7"
+  },
+  {
+    "drug": "Belinostat",
+    "mechanism_class": "HDAC inhibitor (epigenetic)",
+    "smiles": "C1=CC=C(C=C1)NS(=O)(=O)C2=CC=CC(=C2)/C=C/C(=O)NO",
+    "cid": 6918638,
+    "formula": "C15H14N2O4S",
+    "mw": "318.3"
+  },
+  {
+    "drug": "Entinostat",
+    "mechanism_class": "HDAC inhibitor (epigenetic)",
+    "smiles": "C1=CC=C(C(=C1)N)NC(=O)C2=CC=C(C=C2)CNC(=O)OCC3=CN=CC=C3",
+    "cid": 4261,
+    "formula": "C21H20N4O3",
+    "mw": "376.4"
+  },
+  {
+    "drug": "Decitabine",
+    "mechanism_class": "DNMT inhibitor (epigenetic)",
+    "smiles": "C1[C@@H]([C@H](O[C@H]1N2C=NC(=NC2=O)N)CO)O",
+    "cid": 451668,
+    "formula": "C8H12N4O4",
+    "mw": "228.21"
+  },
+  {
+    "drug": "Azacitidine",
+    "mechanism_class": "DNMT inhibitor (epigenetic)",
+    "smiles": "C1=NC(=NC(=O)N1[C@H]2[C@@H]([C@@H]([C@H](O2)CO)O)O)N",
+    "cid": 9444,
+    "formula": "C8H12N4O5",
+    "mw": "244.20"
+  },
+  {
+    "drug": "Tazemetostat",
+    "mechanism_class": "EZH2 inhibitor (epigenetic)",
+    "smiles": "CCN(C1CCOCC1)C2=CC(=CC(=C2C)C(=O)NCC3=C(C=C(NC3=O)C)C)C4=CC=C(C=C4)CN5CCOCC5",
+    "cid": 66558664,
+    "formula": "C34H44N4O4",
+    "mw": "572.7"
+  },
+  {
+    "drug": "Trametinib",
+    "mechanism_class": "MEK inhibitor (MAPK)",
+    "smiles": "CC1=C2C(=C(N(C1=O)C)NC3=C(C=C(C=C3)I)F)C(=O)N(C(=O)N2C4=CC=CC(=C4)NC(=O)C)C5CC5",
+    "cid": 11707110,
+    "formula": "C26H23FIN5O4",
+    "mw": "615.4"
+  },
+  {
+    "drug": "Selumetinib",
+    "mechanism_class": "MEK inhibitor (MAPK)",
+    "smiles": "CN1C=NC2=C1C=C(C(=C2F)NC3=C(C=C(C=C3)Br)Cl)C(=O)NOCCO",
+    "cid": 10127622,
+    "formula": "C17H15BrClFN4O3",
+    "mw": "457.7"
+  },
+  {
+    "drug": "Alpelisib",
+    "mechanism_class": "PI3K inhibitor (PI3K/AKT)",
+    "smiles": "CC1=C(SC(=N1)NC(=O)N2CCC[C@H]2C(=O)N)C3=CC(=NC=C3)C(C)(C)C(F)(F)F",
+    "cid": 56649450,
+    "formula": "C19H22F3N5O2S",
+    "mw": "441.5"
+  },
+  {
+    "drug": "Everolimus",
+    "mechanism_class": "mTOR inhibitor (PI3K/AKT)",
+    "smiles": "C[C@@H]1CC[C@H]2C[C@@H](/C(=C/C=C/C=C/[C@H](C[C@H](C(=O)[C@@H]([C@@H](/C(=C/[C@H](C(=O)C[C@H](OC(=O)[C@@H]3CCCCN3C(=O)C(=O)[C@@]1(O2)O)[C@H](C)C[C@@H]4CC[C@H]([C@@H](C4)OC)OCCO)C)/C)O)OC)C)C)/C)OC",
+    "cid": 6442177,
+    "formula": "C53H83NO14",
+    "mw": "958.2"
+  },
+  {
+    "drug": "Erlotinib",
+    "mechanism_class": "EGFR inhibitor (RTK)",
+    "smiles": "COCCOC1=C(C=C2C(=C1)C(=NC=N2)NC3=CC=CC(=C3)C#C)OCCOC",
+    "cid": 176870,
+    "formula": "C22H23N3O4",
+    "mw": "393.4"
+  },
+  {
+    "drug": "Gefitinib",
+    "mechanism_class": "EGFR inhibitor (RTK)",
+    "smiles": "COC1=C(C=C2C(=C1)N=CN=C2NC3=CC(=C(C=C3)F)Cl)OCCCN4CCOCC4",
+    "cid": 123631,
+    "formula": "C22H24ClFN4O3",
+    "mw": "446.9"
+  },
+  {
+    "drug": "Lapatinib",
+    "mechanism_class": "EGFR/HER2 inhibitor (RTK)",
+    "smiles": "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",
+    "cid": 208908,
+    "formula": "C29H26ClFN4O4S",
+    "mw": "581.1"
+  },
+  {
+    "drug": "Palbociclib",
+    "mechanism_class": "CDK4/6 inhibitor (cell cycle)",
+    "smiles": "CC1=C(C(=O)N(C2=NC(=NC=C12)NC3=NC=C(C=C3)N4CCNCC4)C5CCCC5)C(=O)C",
+    "cid": 5330286,
+    "formula": "C24H29N7O2",
+    "mw": "447.5"
+  },
+  {
+    "drug": "Bortezomib",
+    "mechanism_class": "Proteasome inhibitor",
+    "smiles": "B([C@H](CC(C)C)NC(=O)[C@H](CC1=CC=CC=C1)NC(=O)C2=NC=CN=C2)(O)O",
+    "cid": 387447,
+    "formula": "C19H25BN4O4",
+    "mw": "384.2"
+  },
+  {
+    "drug": "Simvastatin",
+    "mechanism_class": "Statin (metabolic)",
+    "smiles": "CCC(C)(C)C(=O)O[C@H]1C[C@H](C=C2[C@H]1[C@H]([C@H](C=C2)C)CC[C@@H]3C[C@H](CC(=O)O3)O)C",
+    "cid": 54454,
+    "formula": "C25H38O5",
+    "mw": "418.6"
+  },
+  {
+    "drug": "Lovastatin",
+    "mechanism_class": "Statin (metabolic)",
+    "smiles": "CC[C@H](C)C(=O)O[C@H]1C[C@H](C=C2[C@H]1[C@H]([C@H](C=C2)C)CC[C@@H]3C[C@H](CC(=O)O3)O)C",
+    "cid": 53232,
+    "formula": "C24H36O5",
+    "mw": "404.5"
+  },
+  {
+    "drug": "Metformin",
+    "mechanism_class": "AMPK activator (metabolic)",
+    "smiles": "CN(C)C(=N)N=C(N)N",
+    "cid": 4091,
+    "formula": "C4H11N5",
+    "mw": "129.16"
+  },
+  {
+    "drug": "Dexamethasone",
+    "mechanism_class": "Corticosteroid",
+    "smiles": "C[C@@H]1C[C@H]2[C@@H]3CCC4=CC(=O)C=C[C@@]4([C@]3([C@H](C[C@@]2([C@]1(C(=O)CO)O)C)O)F)C",
+    "cid": 5743,
+    "formula": "C22H29FO5",
+    "mw": "392.5"
+  },
+  {
+    "drug": "Fulvestrant",
+    "mechanism_class": "SERD (endocrine)",
+    "smiles": "C[C@]12CC[C@H]3[C@H]([C@@H]1CC[C@@H]2O)[C@@H](CC4=C3C=CC(=C4)O)CCCCCCCCCS(=O)CCCC(C(F)(F)F)(F)F",
+    "cid": 104741,
+    "formula": "C32H47F5O3S",
+    "mw": "606.8"
+  }
+]
