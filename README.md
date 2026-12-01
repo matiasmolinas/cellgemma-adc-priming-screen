@@ -6,6 +6,8 @@ Cribado virtual con [CellGemma](https://huggingface.co/google/cellgemma-e4b) (Go
 
 > **Solo investigación.** Generación de hipótesis in-silico. CellGemma no es para diagnóstico ni decisión clínica.
 
+**El artículo completo, en inglés:** [What I Learned When Google DeepMind's Cell Model Refused to Answer My Question](https://www.linkedin.com/pulse/what-i-learned-when-google-deepminds-cell-model-refused-molinas-gfb8f/) · La versión en español está en [`article/articulo-es.md`](article/articulo-es.md), con más detalle estadístico.
+
 ---
 
 ## Verificá los números vos mismo (sin GPU, ~13 s)
